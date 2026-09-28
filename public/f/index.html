@@ -1,0 +1,85 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Feedback</title>
+<style>
+body{margin:0;background:#f6f2ec;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif;color:#1f2933}
+.w{max-width:480px;margin:0 auto;padding:36px 20px}
+h1{font-family:Georgia,"Times New Roman",serif;font-size:28px;margin:0 0 4px}
+.l{color:#66707a;font-size:14px;margin-bottom:22px}
+.q{font-size:14px;margin-bottom:8px}.q span{color:#66707a}
+.c{display:inline-block;border:1px solid #cfc6b8;background:#fff;border-radius:16px;padding:8px 14px;margin:0 6px 8px 0;font-size:14px;cursor:pointer;user-select:none}
+.c.on{background:#b5462f;color:#fff;border-color:#b5462f}
+textarea{width:100%;box-sizing:border-box;border:1px solid #cfc6b8;border-radius:8px;padding:10px;font:inherit;margin:6px 0 12px}
+button{background:#b5462f;color:#fff;border:0;border-radius:6px;padding:11px 20px;font:inherit;font-weight:600;cursor:pointer}
+a{color:#b5462f;font-size:14px;cursor:pointer}
+[hidden]{display:none!important}
+</style></head><body><div class="w">
+<h1 id="h">Recording&hellip;</h1><div class="l" id="l"></div>
+<div id="more" hidden>
+<div class="q">What drove this? <span>(optional)</span></div><div id="tags"></div>
+<textarea id="n" rows="2" placeholder="Anything else? (optional)"></textarea><button id="s">Save</button></div>
+<div id="ub" hidden style="margin-top:16px"><a id="u">Undo</a></div>
+</div>
+<script>
+var API = "https://script.google.com/macros/s/AKfycbzSuVGtPSYwFh1DhpMTNmiuQoZP5jelbmiige_wd0K4SosDsZaOTYBkXFzqQAGnwMzaAg/exec";
+var TAGS = {
+  job: ["pay","hours/schedule","location","specialty","seniority/title","setting","employer","requirements","looks stale","other"],
+  news: ["off-topic","too clinical","too risky","not my voice","already seen","other"]
+};
+var WORD = {
+  job: {apply: "Applying", nofit: "Not a fit", skip: "Skipped"},
+  news: {apply: "I’ll post about this", nofit: "Not for me", skip: "Skipped"}
+};
+var q = new URLSearchParams(location.search), P = {};
+["id","t","a","s","b","sig"].forEach(function (k) { P[k] = q.get(k) || ""; });
+var $ = function (i) { return document.getElementById(i); };
+$("l").textContent = (q.get("l") || "").slice(0, 80);
+var row = null, sel = {};
+
+function call(extra) {
+  var u = new URLSearchParams(P);
+  Object.keys(extra).forEach(function (k) { u.set(k, extra[k]); });
+  return fetch(API + "?" + u.toString()).then(function (r) { return r.json(); }).then(function (j) {
+    if (!j.ok) throw new Error(j.error || "failed");
+    return j;
+  });
+}
+function fail() { $("h").textContent = "Something went wrong. Please tap the button in the email again."; $("more").hidden = true; $("ub").hidden = true; }
+
+function shown(id) {
+  $("h").textContent = "✓ " + WORD[P.t][P.a];
+  $("ub").hidden = false;
+  if (P.a !== "skip") {
+    $("more").hidden = false;
+    if (!$("tags").children.length) TAGS[P.t].forEach(function (t) {
+      var d = document.createElement("span"); d.className = "c"; d.textContent = t;
+      d.onclick = function () { sel[t] = !sel[t]; d.className = "c" + (sel[t] ? " on" : ""); };
+      $("tags").appendChild(d);
+    });
+  }
+}
+
+if (!P.id || !P.sig || !TAGS[P.t] || !WORD[P.t][P.a]) {
+  $("h").textContent = "This link is not valid.";
+} else {
+  var key = "fb:" + P.sig, saved = null;
+  try { saved = sessionStorage.getItem(key); } catch (e) {}
+  if (saved) { row = saved; shown(); }  // page refresh: don't record twice
+  else call({op: "record"}).then(function (j) {
+    row = j.row_id;
+    try { sessionStorage.setItem(key, row); } catch (e) {}
+    shown();
+  }).catch(fail);
+}
+
+$("s").onclick = function () {
+  var t = Object.keys(sel).filter(function (k) { return sel[k]; }).join(",");
+  call({op: "detail", row: row, tags: t, note: $("n").value.slice(0, 500)}).then(function () {
+    $("h").textContent = "✓ Saved. Thank you!"; $("more").hidden = true;
+  }).catch(fail);
+};
+$("u").onclick = function () {
+  call({op: "undo", row: row}).then(function () {
+    $("h").textContent = "Undone."; $("more").hidden = true; $("ub").hidden = true;
+    try { sessionStorage.removeItem("fb:" + P.sig); } catch (e) {}
+  }).catch(fail);
+};
+</script></body></html>
